@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- Truss frame -->
+  <g stroke="#0f172a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M84 340 L428 340"/>
+    <path d="M148 180 L364 180"/>
+    <path d="M84 340 L148 180 L256 340 L364 180 L428 340"/>
+  </g>
+  <g stroke="#f8fafc" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M84 340 L428 340"/>
+    <path d="M148 180 L364 180"/>
+    <path d="M84 340 L148 180 L256 340 L364 180 L428 340"/>
+  </g>
+  <!-- Pulled Zero-Force Bar floating up! -->
+  <g transform="translate(0, -34)">
+    <line x1="256" y1="180" x2="256" y2="310" stroke="#065f46" stroke-width="22" stroke-linecap="round" stroke-dasharray="18 14"/>
+    <line x1="256" y1="180" x2="256" y2="310" stroke="#34d399" stroke-width="10" stroke-linecap="round" stroke-dasharray="18 14"/>
+    <rect x="196" y="88" width="120" height="48" rx="24" fill="#10b981" stroke="#0f172a" stroke-width="6"/>
+    <text x="256" y="120" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="26" fill="#ffffff">0 kN!</text>
+  </g>
+  <!-- Rivet nodes -->
+  <g fill="#fde047" stroke="#0f172a" stroke-width="8">
+    <circle cx="84" cy="340" r="18"/>
+    <circle cx="256" cy="340" r="18"/>
+    <circle cx="428" cy="340" r="18"/>
+    <circle cx="148" cy="180" r="18"/>
+    <circle cx="364" cy="180" r="18"/>
+  </g>
+  <!-- Supports -->
+  <polygon points="84,358 58,402 110,402" fill="#38bdf8" stroke="#0f172a" stroke-width="7"/>
+  <circle cx="428" cy="378" r="20" fill="#4ade80" stroke="#0f172a" stroke-width="7"/>
+</svg>

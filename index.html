@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>桁架疊疊樂｜零力拆除師</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
+  <script src="./js/audio.js?v=5" defer></script>
+  <script src="./js/truss-solver.js?v=5" defer></script>
+  <script src="./js/levels.js?v=5" defer></script>
+  <script src="./js/renderer.js?v=5" defer></script>
+  <script src="./js/tutorial.js?v=5" defer></script>
+  <script src="./js/editor.js?v=5" defer></script>
+  <script src="./js/fbd-practice.js?v=5" defer></script>
+  <script src="./js/qrcode-lite.js?v=5" defer></script>
+  <script src="./js/network.js?v=5" defer></script>
+  <script src="./js/app.js?v=5" defer></script>
+</head>
+<body>
+  <!-- Slim Minimal Top Bar -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-mark">△</span>
+      <span class="brand-title">桁架疊疊樂</span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-tutorial" class="ghost-btn" title="前導教學">🎓 教學</button>
+      <button id="btn-guide" class="ghost-btn" title="力學速查">📚 速查</button>
+      <button id="btn-mute" class="ghost-btn" title="開關音效">🔊</button>
+      <button id="btn-home-nav" class="ghost-btn hidden" title="返回首頁">🏠</button>
+    </div>
+  </header>
+
+  <div id="status-toast" class="status-toast hidden"></div>
+
+  <main class="app-shell">
+    <!-- ==================== SCREEN 1: HOME ==================== -->
+    <section id="screen-home" class="screen home-screen">
+      <div class="home-card">
+        <div class="home-tag">工程力學多人疊疊樂・8 大關卡 × 多材質 × 災害卡</div>
+        <h1 class="home-title">桁架疊疊樂</h1>
+        <p class="home-sub">
+          輪流抽掉一根桿件，沒垮就得分。<br>
+          找出<strong>零力桿件</strong>拿高分，抽垮的人現場簽寫<strong>悔過書</strong>。
+        </p>
+
+        <button id="btn-home-tutorial" class="btn-tutorial-banner">
+          <span>🎓 新手前導教學</span>
+          <small>30 秒學會找零力桿 ＋ 節點法算受力 →</small>
+        </button>
+
+        <div class="home-form">
+          <input id="input-nickname" type="text" maxlength="10" placeholder="輸入你的稱號（例如：零力神眼）" />
+
+          <button id="btn-create-online" class="btn btn-primary btn-lg">
+            建立線上房間（QR Code 加入）
+          </button>
+
+          <div class="join-box">
+            <input id="input-room-code" type="text" maxlength="4" placeholder="4 碼房號" autocomplete="off" />
+            <button id="btn-join-online" class="btn btn-dark">加入房間</button>
+          </div>
+
+          <div class="divider"><span>本機遊玩、練習與創作</span></div>
+
+          <button id="btn-start-local" class="btn btn-outline">
+            📱 離線同機輪流模式（Pass &amp; Play）
+          </button>
+
+          <div class="home-dual-row">
+            <button id="btn-open-fbd" class="btn btn-outline btn-sm">📐 FBD 節點法練習</button>
+            <button id="btn-open-editor" class="btn btn-outline btn-sm">🛠️ 自定義關卡編輯器</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 1.5: CUSTOM LEVEL EDITOR ==================== -->
+    <section id="screen-editor" class="screen hidden">
+      <div class="editor-top">
+        <input id="ed-title" type="text" maxlength="20" placeholder="輸入關卡名稱" class="ed-title-input" />
+        <select id="ed-theme" class="ed-select" title="背景主題">
+          <option value="bridge">🌉 橋梁</option>
+          <option value="tower">🗼 電塔</option>
+          <option value="roof">🏟️ 屋頂</option>
+          <option value="crane">🏗️ 吊車</option>
+        </select>
+        <select id="ed-clone-select" class="ed-select"></select>
+        <button id="btn-ed-starter" class="ghost-btn">範本</button>
+        <button id="btn-ed-clear" class="ghost-btn">清空</button>
+      </div>
+
+      <div class="editor-status-bar">
+        <span id="ed-status" class="hud-pill ok">✅ 結構穩固</span>
+        <span id="ed-stats" class="label-sm">🎯 零力桿 0 根</span>
+        <label class="ed-xray-label">
+          <input type="checkbox" id="ed-xray-toggle" checked />
+          <span>🔍 即時軸力</span>
+        </label>
+      </div>
+
+      <div class="canvas-stage">
+        <canvas id="editor-canvas" class="editor-canvas"></canvas>
+      </div>
+
+      <!-- Tool Palette + Material Selector -->
+      <div class="ed-toolbar-wrap">
+        <div id="ed-tools" class="ed-tools">
+          <button class="seg-btn active" data-tool="node">➕ 節點 / 選點</button>
+          <button class="seg-btn" data-tool="member">➖ 連桿 / 換材質</button>
+          <button class="seg-btn" data-tool="load">⬇️ 調外力</button>
+          <button class="seg-btn" data-tool="delete">🗑️ 刪除</button>
+        </div>
+        <select id="ed-material" class="ed-select" title="繪製桿件材質">
+          <option value="steel">🔩 標準鋼桿</option>
+          <option value="cable">〰️ 高張力鋼索（只受拉）</option>
+          <option value="ibeam">🧱 高強度工字鋼</option>
+          <option value="bamboo">🎋 細長竹籤桿（易挫屈）</option>
+        </select>
+      </div>
+
+      <!-- Exact Node Force & Support Inspector (Fixes Fx/Fy value adjustment!) -->
+      <div id="ed-node-inspector" class="card inspector-card">
+        <div class="row-between" style="margin-bottom:8px;">
+          <strong id="ed-sel-node-name" style="font-size:13.5px;">節點 C</strong>
+          <select id="ed-node-support" class="ed-select" style="padding:4px 8px;font-size:12px;">
+            <option value="">無支撐（自由節點）</option>
+            <option value="pin">🔺 Pin 鉸支撐</option>
+            <option value="roller_x">🟢 Roller 水平滾軸</option>
+            <option value="roller_y">🟩 Wall 垂直滾軸</option>
+          </select>
+        </div>
+        <div class="inspector-grid">
+          <div class="force-ctrl">
+            <div class="row-between">
+              <span class="label-sm">⬇️ 垂直載重 Fy（kN，負值向下）</span>
+              <input id="ed-fy-num" type="number" step="5" min="-200" max="100" value="-50" class="num-mini" />
+            </div>
+            <input id="ed-fy-range" type="range" min="-200" max="100" step="5" value="-50" />
+            <div class="quick-pills">
+              <button class="btn-mini" data-quick-fy="0">0</button>
+              <button class="btn-mini" data-quick-fy="-30">-30</button>
+              <button class="btn-mini" data-quick-fy="-50">-50</button>
+              <button class="btn-mini" data-quick-fy="-80">-80</button>
+              <button class="btn-mini" data-quick-fy="-120">-120</button>
+            </div>
+          </div>
+          <div class="force-ctrl">
+            <div class="row-between">
+              <span class="label-sm">💨 水平力 Fx（kN，正向右／負向左）</span>
+              <input id="ed-fx-num" type="number" step="5" min="-120" max="120" value="0" class="num-mini" />
+            </div>
+            <input id="ed-fx-range" type="range" min="-120" max="120" step="5" value="0" />
+            <div class="quick-pills">
+              <button class="btn-mini" data-quick-fx="-40">-40</button>
+              <button class="btn-mini" data-quick-fx="-20">-20</button>
+              <button class="btn-mini" data-quick-fx="0">0</button>
+              <button class="btn-mini" data-quick-fx="20">+20</button>
+              <button class="btn-mini" data-quick-fx="40">+40</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ed-actions-4">
+        <button id="btn-ed-save" class="btn btn-dark btn-sm">💾 儲存</button>
+        <button id="btn-ed-save-new" class="btn btn-outline btn-sm">📄 另存新關卡</button>
+        <button id="btn-ed-play" class="btn btn-primary btn-sm">▶️ 立即試玩</button>
+        <button id="btn-ed-share" class="btn btn-outline btn-sm">🔗 分享連結</button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:6px;">📂 已儲存的自定義關卡（大廳可勾選加入比賽）</h3>
+        <div id="ed-saved-list" class="roster-list" style="margin:0;"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 1.8: FBD INTERACTIVE PRACTICE MODE ==================== -->
+    <section id="screen-fbd" class="screen hidden">
+      <div class="editor-top">
+        <select id="fbd-stage-select" class="ed-select" style="flex:1;"></select>
+        <div class="seg-group" id="fbd-mode-group">
+          <button class="seg-btn active" data-fbd-mode="learn">👁️ 教學詳解</button>
+          <button class="seg-btn" data-fbd-mode="quiz">✏️ 手算測驗</button>
+        </div>
+        <span id="fbd-streak-badge" class="badge badge-orange">🔥 連對 0 題</span>
+      </div>
+
+      <div class="canvas-stage">
+        <canvas id="fbd-truss-canvas" class="truss-canvas truss-canvas-sm"></canvas>
+        <div id="fbd-rule-hint" class="floating-ticker">點擊上方桁架任意節點，切出該點的自由體圖（FBD）！</div>
+      </div>
+
+      <div class="fbd-grid">
+        <div class="card">
+          <h3 id="fbd-node-title" style="margin-bottom:8px;">節點自由體圖（FBD）</h3>
+          <div id="fbd-diagram-box"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:8px;">📐 節點法平衡方程式</h3>
+          <div id="fbd-eq-box" class="fbd-eq-box"></div>
+
+          <div id="fbd-quiz-panel" class="fbd-quiz-panel hidden">
+            <div id="fbd-quiz-prompt" class="muted-text" style="margin-top:10px;color:#0f172a;font-weight:700;"></div>
+            <div class="seg-group" id="fbd-quiz-type" style="margin-bottom:8px;">
+              <button class="seg-btn active" data-qtype="zero">🟢 零力桿 (0)</button>
+              <button class="seg-btn" data-qtype="tension">🔵 受拉 (+)</button>
+              <button class="seg-btn" data-qtype="compression">🔴 受壓 (-)</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="fbd-quiz-val" type="number" step="1" placeholder="輸入受力大小 kN（選填）" style="flex:1;" />
+              <button id="btn-fbd-check" class="btn btn-primary btn-sm">檢查答案</button>
+            </div>
+            <div id="fbd-quiz-feedback" class="tut-quiz-msg hidden" style="margin-top:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: LOBBY ==================== -->
+    <section id="screen-lobby" class="screen narrow-screen hidden">
+      <div id="lobby-online-card" class="card invite-card">
+        <div class="invite-left">
+          <div class="label-sm">房間代碼（上限 5 人）</div>
+          <div id="lobby-room-code" class="room-code-big">----</div>
+          <button id="btn-copy-link" class="btn btn-outline btn-sm">複製邀請連結</button>
+        </div>
+        <div id="qr-container" class="qr-box"></div>
+      </div>
+
+      <div id="lobby-local-card" class="card hidden">
+        <div class="row-between">
+          <h3>同機輪流人數</h3>
+          <div class="stepper">
+            <button id="btn-local-minus" class="btn-circle">−</button>
+            <span id="local-count-display">4 人</span>
+            <button id="btn-local-plus" class="btn-circle">+</button>
+          </div>
+        </div>
+        <div id="local-name-list" class="local-names"></div>
+      </div>
+
+      <div id="lobby-settings-card" class="card">
+        <div class="setting-row">
+          <span>關卡賽制</span>
+          <div class="seg-group" id="setting-preset" style="flex-wrap:wrap;">
+            <button class="seg-btn active" data-val="stage4">4 關標準</button>
+            <button class="seg-btn" data-val="stage6">6 關進階</button>
+            <button class="seg-btn" data-val="stage8">8 關全制霸</button>
+            <button class="seg-btn" data-val="stage8_custom">8 關＋自定義</button>
+            <button class="seg-btn" data-val="single">指定單關</button>
+          </div>
+        </div>
+
+        <div id="lobby-single-picker" class="setting-sub hidden">
+          <select id="select-builtin-stage" class="ed-select" style="width:100%;"></select>
+        </div>
+
+        <div id="lobby-custom-checklist-wrap" class="setting-sub hidden">
+          <div class="label-sm" style="margin-bottom:5px;">勾選要加入本局的自定義關卡（排在第 8 關後接續挑戰）：</div>
+          <div id="lobby-custom-checklist" class="custom-checklist"></div>
+        </div>
+
+        <div class="setting-row">
+          <span>突發災害事件卡</span>
+          <label class="ed-xray-label">
+            <input type="checkbox" id="setting-disasters" checked />
+            <span>🌪️ 每抽 3 根隨機觸發（含動畫）</span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <span>每回合倒數</span>
+          <div class="seg-group" id="setting-timer">
+            <button class="seg-btn active" data-val="30">30 秒</button>
+            <button class="seg-btn" data-val="15">15 秒</button>
+            <button class="seg-btn" data-val="0">不限時</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>已入座玩家</h3>
+          <span id="lobby-player-count" class="badge">1 / 5</span>
+        </div>
+        <div id="lobby-roster" class="roster-list"></div>
+
+        <div id="lobby-host-controls" class="stack-gap">
+          <button id="btn-add-bot" class="btn btn-outline btn-sm">＋ 補 1 位 AI 工程師</button>
+          <button id="btn-start-game" class="btn btn-primary btn-lg">開始遊戲</button>
+        </div>
+        <div id="lobby-guest-wait" class="wait-banner hidden">等待房主開始遊戲...</div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: PLAY ==================== -->
+    <section id="screen-play" class="screen play-screen hidden">
+      <div class="play-hud" id="turn-banner">
+        <div class="hud-left">
+          <span id="play-round-pill" class="hud-stage">1/4 跨河華倫大橋</span>
+          <span class="hud-sep">·</span>
+          <span id="turn-label" class="hud-turn">👷 輪到你</span>
+          <span id="turn-dir-badge" class="hud-dir" title="輪流方向">➡️</span>
+        </div>
+        <div class="hud-right">
+          <span id="play-disaster-pill" class="hud-pill warn" title="每抽 3 根觸發突發災害">🌪️ 剩 3 抽</span>
+          <span id="play-tension-pill" class="hud-pill ok">穩固 45%</span>
+          <span id="turn-timer-pill" class="hud-timer">30s</span>
+          <button id="btn-stage-hint" class="hud-icon-btn" title="本關提示">?</button>
+        </div>
+      </div>
+
+      <div id="stage-hint-bar" class="stage-hint-bar hidden"></div>
+
+      <div class="canvas-stage">
+        <canvas id="game-canvas" class="truss-canvas"></canvas>
+        <div id="event-ticker" class="floating-ticker">點選桁架上的鋼桿進行瞄準（找 0 kN 零力桿！）</div>
+        <div id="material-legend" class="mat-legend hidden">
+          <span>🧱 粗深藍＝工字鋼</span>
+          <span>〰️ 藍虛線＝鋼索（只受拉，受壓鬆弛）</span>
+          <span>🎋 細黃＝竹籤（易挫屈）</span>
+        </div>
+      </div>
+
+      <div class="action-dock">
+        <button id="btn-confirm-pull" class="btn btn-primary btn-pull" disabled>點選上方桿件</button>
+        <button id="btn-use-scanner" class="btn btn-outline btn-tool" title="透視 4.5 秒軸力與零力桿">
+          🔍 掃描 <span id="scanner-count" class="tool-cnt">1</span>
+        </button>
+        <button id="btn-use-skip" class="btn btn-outline btn-tool" title="跳過本回合並反轉順序">
+          ⏭️ 甩鍋 <span id="skip-count" class="tool-cnt">1</span>
+        </button>
+      </div>
+
+      <div id="play-scoreboard" class="score-bar"></div>
+    </section>
+
+    <!-- ==================== SCREEN 4: ROUND END & COLLAPSE REPLAY ==================== -->
+    <section id="screen-round-end" class="screen replay-screen hidden">
+      <div id="replay-main-card" class="card replay-card">
+        <div class="replay-head">
+          <div class="replay-head-left">
+            <h3 id="round-end-title">🎬 應力分布熱力回放（Collapse Replay）</h3>
+            <span id="round-end-tag" class="badge badge-red">結構倒塌</span>
+          </div>
+          <div class="replay-head-tools">
+            <div class="seg-group" id="replay-label-mode" title="切換畫布標籤顯示密度">
+              <button class="seg-btn active" data-lmode="smart">關鍵應力</button>
+              <button class="seg-btn" data-lmode="all">全部數值</button>
+              <button class="seg-btn" data-lmode="none">純色檢視</button>
+            </div>
+            <button id="btn-replay-expand" class="ghost-btn" title="放大全螢幕檢視">⛶ 放大</button>
+          </div>
+        </div>
+
+        <p id="round-end-desc" class="muted-text" style="margin:4px 0 8px;"></p>
+
+        <div class="replay-canvas-wrap">
+          <canvas id="forensic-canvas" class="truss-canvas truss-canvas-replay"></canvas>
+          <div id="replay-hover-bar" class="replay-hover-bar">
+            👆 滑鼠移到或點擊任一根桿件，可查看該桿精確軸力、上限與應力變化
+          </div>
+        </div>
+
+        <!-- Collapse Replay Timeline Controls -->
+        <div class="replay-box">
+          <div class="row-between" style="margin-bottom:4px;flex-wrap:wrap;gap:6px;">
+            <span id="replay-step-label" class="label-sm" style="color:#0f172a;">步驟 0 / 0</span>
+            <div style="display:flex;gap:5px;">
+              <button id="btn-replay-prev" class="btn-mini">⏮️ 上一步</button>
+              <button id="btn-replay-play" class="btn-mini">▶️ 自動播放</button>
+              <button id="btn-replay-next" class="btn-mini">⏭️ 下一步</button>
+            </div>
+          </div>
+          <input id="replay-slider" type="range" min="0" max="0" value="0" style="width:100%;" />
+          <div id="replay-caption" class="replay-caption">拖曳時間軸，觀察每一抽如何把應力一步步擠向最後一根桿件！</div>
+          <div id="replay-step-chips" class="replay-step-chips"></div>
+        </div>
+
+        <div class="legend-bar">
+          <span><i class="dot dot-green"></i> 0 kN 零力</span>
+          <span><i class="dot dot-blue"></i> 低應力</span>
+          <span><i class="dot" style="background:#f59e0b;"></i> 中高應力</span>
+          <span><i class="dot dot-red"></i> 臨界危急</span>
+          <span><i class="dot" style="background:#8b5cf6;"></i> 本步應力驟增</span>
+        </div>
+      </div>
+
+      <div class="replay-bottom-grid">
+        <div class="stack-gap">
+          <div id="round-end-confession-wrap" class="hidden"></div>
+          <div class="card lesson-card">
+            <div class="lesson-label">力學筆記</div>
+            <h4 id="lesson-title"></h4>
+            <p id="lesson-text"></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>目前積分</h3>
+          <div id="round-end-leaderboard" class="leaderboard-list"></div>
+          <div id="round-end-host-wrap" style="margin-top:12px;">
+            <button id="btn-next-round" class="btn btn-primary btn-lg" style="width:100%;">下一座桁架 →</button>
+          </div>
+          <div id="round-end-guest-wait" class="wait-banner hidden">等待房主進入下一關...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 5: FINAL PODIUM ==================== -->
+    <section id="screen-final" class="screen narrow-screen hidden">
+      <div class="card podium-card">
+        <div class="home-tag">總決賽結果</div>
+        <h2 class="podium-title">零力拆除大師頒獎台</h2>
+        <div id="final-podium" class="podium-grid"></div>
+        <div id="final-awards" class="awards-row"></div>
+        <div id="final-ranking-list" class="leaderboard-list"></div>
+      </div>
+
+      <div class="card">
+        <h3>📜 本局悔過書展覽牆</h3>
+        <div id="final-confession-wall" class="confession-wall"></div>
+      </div>
+
+      <div class="card bonus-card">
+        <div class="row-between">
+          <h3>🎯 跑攤 40 分積分器</h3>
+          <strong id="booth-score-val" class="booth-score">40 分</strong>
+        </div>
+        <p id="bonus-match-verdict" class="muted-text"></p>
+        <div class="bonus-btns">
+          <button id="btn-booth-plus" class="btn btn-success btn-sm">勝 +5</button>
+          <button id="btn-booth-minus" class="btn btn-danger btn-sm">敗 -5</button>
+          <button id="btn-booth-reset" class="btn btn-outline btn-sm">重設 40</button>
+        </div>
+      </div>
+
+      <div class="stack-gap">
+        <button id="btn-play-again" class="btn btn-primary btn-lg">再玩一局</button>
+        <button id="btn-back-home" class="btn btn-outline">返回首頁</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== ONBOARDING TUTORIAL MODAL ==================== -->
+  <div id="tutorial-modal" class="modal-backdrop hidden">
+    <div class="modal-card tut-card">
+      <div class="row-between" style="margin-bottom:6px;">
+        <span id="tut-badge" class="badge badge-orange">教學 1 / 4</span>
+        <button id="btn-close-tutorial" class="btn-circle">✕</button>
+      </div>
+      <h3 id="tut-title" class="tut-title"></h3>
+      <div id="tut-visual" class="tut-visual"></div>
+      <div id="tut-body" class="tut-body"></div>
+      <div class="tut-footer">
+        <button id="btn-tut-prev" class="btn btn-outline btn-sm">← 上一步</button>
+        <div id="tut-dots" class="tut-dots"></div>
+        <button id="btn-tut-next" class="btn btn-primary btn-sm">下一步 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFESSION LETTER MODAL ==================== -->
+  <div id="confession-modal" class="modal-backdrop hidden">
+    <div class="modal-card confession-paper">
+      <div class="confession-stamp-corner">事故<br>檢討</div>
+      <div class="confession-header">
+        <div class="confession-org">工程力學結構安全委員會</div>
+        <h2>📜 結構倒塌事故悔過書</h2>
+      </div>
+
+      <div id="confession-forensics" class="forensics-box"></div>
+
+      <div id="confession-editor">
+        <div class="row-between" style="margin:8px 0 5px;">
+          <label for="confession-textarea" class="label-sm">✍️ 檢討內容</label>
+          <button id="btn-random-confession" class="btn-mini">🎲 換一句範本</button>
+        </div>
+        <textarea id="confession-textarea" rows="3" maxlength="180" placeholder="寫下你的力學懺悔..."></textarea>
+
+        <div class="row-between" style="margin:8px 0 5px;">
+          <span class="label-sm">🖋️ 親筆簽名畫押</span>
+          <button id="btn-clear-sig" class="btn-mini">重簽</button>
+        </div>
+        <canvas id="signature-canvas" class="signature-canvas"></canvas>
+
+        <button id="btn-submit-confession" class="btn btn-danger btn-lg" style="width:100%; margin-top:10px;">
+          蓋紅印提交悔過書
+        </button>
+      </div>
+
+      <div id="confession-wait" class="hidden">
+        <div class="wait-banner" id="confession-wait-msg">肇事者正在撰寫悔過書...</div>
+        <button id="btn-host-skip-confession" class="btn btn-outline btn-sm hidden" style="width:100%; margin-top:8px;">
+          房主代為提交範本悔過書
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== QUICK REFERENCE GUIDE MODAL ==================== -->
+  <div id="guide-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="row-between" style="margin-bottom:8px;">
+        <h3>📚 力學速查卡</h3>
+        <button id="btn-close-guide" class="btn-circle">✕</button>
+      </div>
+      <div id="guide-list" class="guide-list"></div>
+    </div>
+  </div>
+</body>
+</html>

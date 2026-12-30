@@ -1,0 +1,18 @@
+{
+  "name": "桁架疊疊樂：零力拆除師",
+  "short_name": "桁架疊疊樂",
+  "description": "工程力學多人連線手機 PWA 派對桌遊｜輪流抽桿找零力桿件，抽垮桁架現場簽寫悔過書！",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff7ed",
+  "theme_color": "#ea580c",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
