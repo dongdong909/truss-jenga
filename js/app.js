@@ -135,7 +135,7 @@
     const sel = $('select-builtin-stage');
     if (sel) {
       sel.innerHTML =
-        builtIn.map((l) => `<option value="${l.id}">${l.title}（${l.difficulty}）</option>`).join('') +
+        builtIn.map((l, i) => `<option value="${l.id}">#${i + 1} ${l.title}（${l.difficulty}）</option>`).join('') +
         customs.map((c) => `<option value="${c.id}">🛠️ 自定義：${escapeHtml(c.title)}</option>`).join('');
     }
     renderCustomChecklist();
@@ -430,8 +430,7 @@
         refreshLobbyPickers();
         patch.selectedStageId = $('select-builtin-stage').value;
       }
-      if (preset === 'stage8_custom') {
-        // Auto-check all saved custom levels if none checked yet!
+      if (preset === 'master8_custom') {
         const customs = window.TrussLevels.loadCustomLevels();
         const cur = window.GameSession.getState().settings.checkedCustomIds || [];
         if (!cur.length && customs.length) patch.checkedCustomIds = customs.map((c) => c.id);
@@ -731,9 +730,19 @@
     document.querySelectorAll('#setting-preset .seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.val === state.settings.preset);
     });
+    const presetDescMap = {
+      beginner4: '固定 4 關簡單題庫（華倫橋、山形屋頂、公園天橋、看板塔），新手秒上手！',
+      junior6: '難度平均・隨機抽題：從 16 關題庫隨機抽出 2 簡單 ＋ 2 中等 ＋ 2 困難！',
+      master8: '難關多・隨機硬核：從 16 關題庫隨機抽出 5 困難 ＋ 2 中等 ＋ 1 簡單！',
+      master8_custom: '8 關力學大師隨機題庫 ＋ 接續挑戰下方勾選的自定義關卡！',
+      single: '從 16 關完整題庫或自定義庫中自由指定單一關卡遊玩。'
+    };
+    const pd = $('lobby-preset-desc');
+    if (pd) pd.textContent = presetDescMap[state.settings.preset] || '';
+
     $('lobby-single-picker').classList.toggle('hidden', state.settings.preset !== 'single');
-    $('lobby-custom-checklist-wrap').classList.toggle('hidden', state.settings.preset !== 'stage8_custom');
-    if (state.settings.preset === 'stage8_custom') renderCustomChecklist();
+    $('lobby-custom-checklist-wrap').classList.toggle('hidden', state.settings.preset !== 'master8_custom');
+    if (state.settings.preset === 'master8_custom') renderCustomChecklist();
 
     $('setting-disasters').checked = Boolean(state.settings.disastersEnabled);
 
@@ -773,7 +782,8 @@
     const solveRes = window.TrussSolver.solveTruss(level, state.removedIds, state.loadOverrides);
 
     const shortName = level.title.includes('｜') ? level.title.split('｜')[1] : level.title;
-    $('play-round-pill').textContent = `${state.roundIndex + 1}/${totalRounds} ${shortName}`;
+    const diffTag = level.difficulty ? ` [${level.difficulty.split(' ')[0]}]` : '';
+    $('play-round-pill').textContent = `${state.roundIndex + 1}/${totalRounds} ${shortName}${diffTag}`;
     $('stage-hint-bar').textContent = `💡 ${level.briefing}`;
 
     // Disaster countdown pill

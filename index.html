@@ -9,19 +9,19 @@
   <title>桁架疊疊樂｜零力拆除師</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-  <script src="./js/audio.js?v=6" defer></script>
-  <script src="./js/truss-solver.js?v=6" defer></script>
-  <script src="./js/levels.js?v=6" defer></script>
-  <script src="./js/renderer.js?v=6" defer></script>
-  <script src="./js/tutorial.js?v=6" defer></script>
-  <script src="./js/editor.js?v=6" defer></script>
-  <script src="./js/fbd-practice.js?v=6" defer></script>
-  <script src="./js/qrcode-lite.js?v=6" defer></script>
-  <script src="./js/network.js?v=6" defer></script>
-  <script src="./js/app.js?v=6" defer></script>
+  <script src="./js/audio.js?v=7" defer></script>
+  <script src="./js/truss-solver.js?v=7" defer></script>
+  <script src="./js/levels.js?v=7" defer></script>
+  <script src="./js/renderer.js?v=7" defer></script>
+  <script src="./js/tutorial.js?v=7" defer></script>
+  <script src="./js/editor.js?v=7" defer></script>
+  <script src="./js/fbd-practice.js?v=7" defer></script>
+  <script src="./js/qrcode-lite.js?v=7" defer></script>
+  <script src="./js/network.js?v=7" defer></script>
+  <script src="./js/app.js?v=7" defer></script>
 </head>
 <body>
   <!-- Slim Minimal Top Bar -->
@@ -44,7 +44,7 @@
     <!-- ==================== SCREEN 1: HOME ==================== -->
     <section id="screen-home" class="screen home-screen">
       <div class="home-card">
-        <div class="home-tag">工程力學多人疊疊樂・8 大關卡 × 多材質 × 災害卡</div>
+        <div class="home-tag">工程力學多人疊疊樂・16 大題庫 × 多材質 × 災害卡</div>
         <h1 class="home-title">桁架疊疊樂</h1>
         <p class="home-sub">
           輪流抽掉一根桿件，沒垮就得分。<br>
@@ -257,14 +257,17 @@
       </div>
 
       <div id="lobby-settings-card" class="card">
-        <div class="setting-row">
-          <span>關卡賽制</span>
-          <div class="seg-group" id="setting-preset" style="flex-wrap:wrap;">
-            <button class="seg-btn active" data-val="stage4">4 關標準</button>
-            <button class="seg-btn" data-val="stage6">6 關進階</button>
-            <button class="seg-btn" data-val="stage8">8 關全制霸</button>
-            <button class="seg-btn" data-val="stage8_custom">8 關＋自定義</button>
-            <button class="seg-btn" data-val="single">指定單關</button>
+        <div class="setting-row" style="align-items:flex-start;flex-direction:column;gap:6px;">
+          <span>遊玩模式（題庫共 16 關）</span>
+          <div class="seg-group" id="setting-preset" style="flex-wrap:wrap;width:100%;">
+            <button class="seg-btn active" data-val="beginner4">🌱 4 關小試身手</button>
+            <button class="seg-btn" data-val="junior6">👷 6 關初階工程師</button>
+            <button class="seg-btn" data-val="master8">🏆 8 關力學大師</button>
+            <button class="seg-btn" data-val="master8_custom">🛠️ 8 關大師＋自定義</button>
+            <button class="seg-btn" data-val="single">🎯 指定單關</button>
+          </div>
+          <div id="lobby-preset-desc" class="muted-text" style="margin:2px 0 0;font-size:12px;">
+            固定 4 關簡單題庫，適合新手快速體驗零力桿樂趣
           </div>
         </div>
 

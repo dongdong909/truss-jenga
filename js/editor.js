@@ -637,8 +637,8 @@ window.LevelEditor = (() => {
     });
 
     const sel = document.getElementById('ed-clone-select');
-    sel.innerHTML = `<option value="">複製 8 大內建關卡修改...</option>` +
-      window.TrussLevels.LEVELS.map((l, i) => `<option value="${i}">${l.title}</option>`).join('');
+    sel.innerHTML = `<option value="">複製 16 大題庫關卡修改...</option>` +
+      window.TrussLevels.LEVELS.map((l, i) => `<option value="${i}">#${i + 1} ${l.title}（${l.difficulty}）</option>`).join('');
     sel.addEventListener('change', () => {
       const idx = parseInt(sel.value, 10);
       if (!Number.isNaN(idx) && window.TrussLevels.LEVELS[idx]) loadIntoEditor(window.TrussLevels.LEVELS[idx], true);

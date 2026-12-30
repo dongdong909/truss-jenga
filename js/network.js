@@ -42,7 +42,7 @@ window.GameSession = (() => {
       mode: 'online',
       roomCode: '',
       settings: {
-        preset: 'stage4',
+        preset: 'beginner4', // 'beginner4' | 'junior6' | 'master8' | 'master8_custom' | 'single'
         selectedStageId: 'stage-1-warren',
         checkedCustomIds: [],
         disastersEnabled: true,
@@ -143,22 +143,55 @@ window.GameSession = (() => {
     return active.id === myId;
   }
 
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
   function resolvePlaylist() {
     const builtIn = window.TrussLevels.LEVELS;
     const customs = window.TrussLevels.loadCustomLevels();
     const s = state.settings;
 
-    if (s.preset === 'stage6') return builtIn.slice(0, 6);
-    if (s.preset === 'stage8') return builtIn.slice(0, 8);
-    if (s.preset === 'stage8_custom') {
-      const checked = new Set(s.checkedCustomIds || []);
-      return [...builtIn.slice(0, 8), ...customs.filter((c) => checked.has(c.id))];
+    const easyPool = builtIn.filter((l) => l.tier === 'easy');
+    const medPool = builtIn.filter((l) => l.tier === 'medium');
+    const hardPool = builtIn.filter((l) => l.tier === 'hard');
+
+    if (s.preset === 'junior6') {
+      // 6 關初階工程師：難度平均（2 簡單 + 2 中等 + 2 困難），關卡隨機抽題與洗牌！
+      const picked = [
+        ...shuffle(easyPool).slice(0, 2),
+        ...shuffle(medPool).slice(0, 2),
+        ...shuffle(hardPool).slice(0, 2)
+      ];
+      return shuffle(picked);
     }
+
+    if (s.preset === 'master8' || s.preset === 'master8_custom') {
+      // 8 關力學大師：難關多（5 困難 + 2 中等 + 1 簡單），隨機抽題與洗牌！
+      const picked = shuffle([
+        ...shuffle(hardPool).slice(0, 5),
+        ...shuffle(medPool).slice(0, 2),
+        ...shuffle(easyPool).slice(0, 1)
+      ]);
+      if (s.preset === 'master8_custom') {
+        const checked = new Set(s.checkedCustomIds || []);
+        return [...picked, ...customs.filter((c) => checked.has(c.id))];
+      }
+      return picked;
+    }
+
     if (s.preset === 'single') {
       const all = [...builtIn, ...customs];
       return [all.find((l) => l.id === s.selectedStageId) || builtIn[0]];
     }
-    return builtIn.slice(0, 4);
+
+    // Default 'beginner4' — 4 關小試身手：固定 4 關經典簡單關卡！
+    return easyPool.slice(0, 4);
   }
 
   // ===================== NAVIGATION =====================

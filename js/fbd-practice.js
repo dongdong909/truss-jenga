@@ -22,7 +22,7 @@ window.FbdPractice = (() => {
 
     const sel = document.getElementById('fbd-stage-select');
     sel.innerHTML = window.TrussLevels.LEVELS.map((l, i) =>
-      `<option value="${i}">${l.title}</option>`
+      `<option value="${i}">#${i + 1} ${l.title}（${l.difficulty}）</option>`
     ).join('');
 
     sel.addEventListener('change', () => {

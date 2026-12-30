@@ -1,20 +1,20 @@
-const CACHE_NAME = 'truss-jenga-v6';
+const CACHE_NAME = 'truss-jenga-v7';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=6',
+  './styles.css?v=7',
   './manifest.json',
   './icons/icon.svg',
-  './js/truss-solver.js?v=6',
-  './js/levels.js?v=6',
-  './js/renderer.js?v=6',
-  './js/tutorial.js?v=6',
-  './js/editor.js?v=6',
-  './js/fbd-practice.js?v=6',
-  './js/audio.js?v=6',
-  './js/qrcode-lite.js?v=6',
-  './js/network.js?v=6',
-  './js/app.js?v=6'
+  './js/truss-solver.js?v=7',
+  './js/levels.js?v=7',
+  './js/renderer.js?v=7',
+  './js/tutorial.js?v=7',
+  './js/editor.js?v=7',
+  './js/fbd-practice.js?v=7',
+  './js/audio.js?v=7',
+  './js/qrcode-lite.js?v=7',
+  './js/network.js?v=7',
+  './js/app.js?v=7'
 ];
 
 self.addEventListener('install', (event) => {
