@@ -9,19 +9,19 @@
   <title>桁架疊疊樂｜零力拆除師</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=6" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-  <script src="./js/audio.js?v=5" defer></script>
-  <script src="./js/truss-solver.js?v=5" defer></script>
-  <script src="./js/levels.js?v=5" defer></script>
-  <script src="./js/renderer.js?v=5" defer></script>
-  <script src="./js/tutorial.js?v=5" defer></script>
-  <script src="./js/editor.js?v=5" defer></script>
-  <script src="./js/fbd-practice.js?v=5" defer></script>
-  <script src="./js/qrcode-lite.js?v=5" defer></script>
-  <script src="./js/network.js?v=5" defer></script>
-  <script src="./js/app.js?v=5" defer></script>
+  <script src="./js/audio.js?v=6" defer></script>
+  <script src="./js/truss-solver.js?v=6" defer></script>
+  <script src="./js/levels.js?v=6" defer></script>
+  <script src="./js/renderer.js?v=6" defer></script>
+  <script src="./js/tutorial.js?v=6" defer></script>
+  <script src="./js/editor.js?v=6" defer></script>
+  <script src="./js/fbd-practice.js?v=6" defer></script>
+  <script src="./js/qrcode-lite.js?v=6" defer></script>
+  <script src="./js/network.js?v=6" defer></script>
+  <script src="./js/app.js?v=6" defer></script>
 </head>
 <body>
   <!-- Slim Minimal Top Bar -->
@@ -226,13 +226,22 @@
 
     <!-- ==================== SCREEN 2: LOBBY ==================== -->
     <section id="screen-lobby" class="screen narrow-screen hidden">
-      <div id="lobby-online-card" class="card invite-card">
-        <div class="invite-left">
-          <div class="label-sm">房間代碼（上限 5 人）</div>
-          <div id="lobby-room-code" class="room-code-big">----</div>
-          <button id="btn-copy-link" class="btn btn-outline btn-sm">複製邀請連結</button>
+      <div id="lobby-online-card" class="card">
+        <div class="invite-card">
+          <div class="invite-left">
+            <div class="label-sm">房間代碼（上限 5 人）</div>
+            <div id="lobby-room-code" class="room-code-big">----</div>
+            <div id="lobby-conn-status" class="conn-badge connecting">🟡 連線雲端中...</div>
+            <div style="margin-top:8px;">
+              <button id="btn-copy-link" class="btn btn-outline btn-sm">📋 複製邀請連結</button>
+            </div>
+          </div>
+          <div id="qr-container" class="qr-box"></div>
         </div>
-        <div id="qr-container" class="qr-box"></div>
+        <div id="lobby-localhost-warn" class="localhost-warn hidden">
+          ⚠️ 你目前開啟的是本機網址（<code>127.0.0.1</code>），手機掃描 QR Code 無法連到電腦本機！<br>
+          👉 請在電腦與手機都開啟 <strong>GitHub Pages 公開網址</strong>，或讓手機直接開公開網址並輸入上方 4 碼房號（雲端房間跨網可直連）！
+        </div>
       </div>
 
       <div id="lobby-local-card" class="card hidden">

@@ -1,14 +1,18 @@
 /**
- * Turn-Based Dual-Mode Multiplayer Engine v4 for Truss Jenga
- * - Supports 4 / 6 / 8 / 8+Checked Custom Levels / Single stage playlists
- * - Triggers Animated Disaster Event Cards every 3 safe pulls (Gust / Truck Move / Overload)
- * - Records full turnHistory snapshots for Collapse Replay thermal timeline
- * - Syncs playlist, loadOverrides, disaster VFX & turnHistory to all P2P online clients
+ * Turn-Based Dual-Mode Multiplayer Engine v6 for Truss Jenga
+ * - Online Transport: Mobile-Proof WSS MQTT Cloud Relay (works across 4G/5G, iOS Safari, Android, Campus Wi-Fi!)
+ *   with automatic dual-broker failover (EMQX + HiveMQ), auto-retry JOIN, and sleep/wake SYNC_REQ.
+ * - Offline Transport: Pass & Play local shared-screen mode.
+ * - Supports 4 / 6 / 8 / 8+Checked Custom Levels / Single stage playlists, Disaster Cards, and Collapse Replay.
  */
 window.GameSession = (() => {
   'use strict';
 
-  const PEER_PREFIX = 'tj2026-';
+  const TOPIC_PREFIX = 'truss-jenga-2026/';
+  const BROKERS = [
+    { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt' },
+    { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt' }
+  ];
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const AVATARS = ['👷', '🧑‍🔧', '👩‍🔬', '🦺', '🏗️'];
   const BOT_NAMES = ['牛頓 AI', '歐拉 AI', '零力神眼 Bot', '靜定大師 Bot'];
@@ -17,10 +21,14 @@ window.GameSession = (() => {
   let role = 'host';
   let roomCode = '';
   let myId = '';
+  let connStatus = 'idle'; // 'idle' | 'connecting' | 'online' | 'error'
+  let activeBrokerName = '';
 
-  let peer = null;
-  let hostConn = null;
-  let guestConns = new Map();
+  let clients = [];        // active mqtt.Client instances
+  let activeClient = null; // chosen connected broker client
+  let joinRetryTimer = null;
+  let fallbackTimer = null;
+  let joinTimeoutTimer = null;
 
   let state = createInitialState();
   let listeners = [];
@@ -30,11 +38,11 @@ window.GameSession = (() => {
 
   function createInitialState() {
     return {
-      phase: 'HOME', // HOME | EDITOR | FBD_PRACTICE | LOBBY | PLAY | CONFESSION | ROUND_END | FINAL
+      phase: 'HOME',
       mode: 'online',
       roomCode: '',
       settings: {
-        preset: 'stage4', // 'stage4' | 'stage6' | 'stage8' | 'stage8_custom' | 'single'
+        preset: 'stage4',
         selectedStageId: 'stage-1-warren',
         checkedCustomIds: [],
         disastersEnabled: true,
@@ -49,7 +57,7 @@ window.GameSession = (() => {
       removedIds: [],
       safePullCount: 0,
       loadOverrides: {},
-      turnHistory: [], // Snapshots for Collapse Replay!
+      turnHistory: [],
       aimedMemberId: null,
       lastEvent: null,
       pendingConfession: null,
@@ -63,27 +71,44 @@ window.GameSession = (() => {
     return s;
   }
 
-  function getMeta() { return { mode, role, roomCode, myId }; }
+  function genClientId(prefix) {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  function getMeta() { return { mode, role, roomCode, myId, connStatus, activeBrokerName }; }
   function notify() { listeners.forEach((fn) => fn(state, getMeta())); }
   function setStatus(msg, isError = false) { if (statusCallback) statusCallback(msg, isError); }
   function clearBotTimer() { if (botTimer) { clearTimeout(botTimer); botTimer = null; } }
 
-  function broadcastState() {
-    if (mode !== 'online' || role !== 'host') return;
-    const payload = { type: 'STATE', state };
-    guestConns.forEach((conn) => {
-      if (conn && conn.open) {
-        try { conn.send(payload); } catch (e) { console.warn('Broadcast error:', e); }
-      }
-    });
+  function topicHost(code) { return `${TOPIC_PREFIX}${code}/host`; }
+  function topicState(code) { return `${TOPIC_PREFIX}${code}/state`; }
+
+  function publishMsg(client, topic, obj) {
+    if (!client || !client.connected) return false;
+    try {
+      client.publish(topic, JSON.stringify(obj), { qos: 0, retain: false });
+      return true;
+    } catch (e) {
+      console.warn('MQTT publish error:', e);
+      return false;
+    }
   }
 
-  function cleanupPeer() {
+  function broadcastState() {
+    if (mode !== 'online' || role !== 'host' || !activeClient) return;
+    publishMsg(activeClient, topicState(roomCode), { type: 'STATE', state });
+  }
+
+  function cleanupNet() {
     clearBotTimer();
-    if (hostConn) { try { hostConn.close(); } catch (_) {} hostConn = null; }
-    guestConns.forEach((c) => { try { c.close(); } catch (_) {} });
-    guestConns.clear();
-    if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+    if (joinRetryTimer) { clearInterval(joinRetryTimer); joinRetryTimer = null; }
+    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+    if (joinTimeoutTimer) { clearTimeout(joinTimeoutTimer); joinTimeoutTimer = null; }
+    clients.forEach((c) => { try { c.end(true); } catch (_) {} });
+    clients = [];
+    activeClient = null;
+    connStatus = 'idle';
+    activeBrokerName = '';
   }
 
   function makePlayer(id, name, isHost = false, isBot = false, idx = 0) {
@@ -127,34 +152,32 @@ window.GameSession = (() => {
     if (s.preset === 'stage8') return builtIn.slice(0, 8);
     if (s.preset === 'stage8_custom') {
       const checked = new Set(s.checkedCustomIds || []);
-      const pickedCustoms = customs.filter((c) => checked.has(c.id));
-      return [...builtIn.slice(0, 8), ...pickedCustoms];
+      return [...builtIn.slice(0, 8), ...customs.filter((c) => checked.has(c.id))];
     }
     if (s.preset === 'single') {
       const all = [...builtIn, ...customs];
-      const found = all.find((l) => l.id === s.selectedStageId) || builtIn[0];
-      return [found];
+      return [all.find((l) => l.id === s.selectedStageId) || builtIn[0]];
     }
-    return builtIn.slice(0, 4); // default stage4
+    return builtIn.slice(0, 4);
   }
 
   // ===================== NAVIGATION =====================
   function openEditor() {
-    cleanupPeer();
+    cleanupNet();
     state = createInitialState();
     state.phase = 'EDITOR';
     notify();
   }
 
   function openFbdPractice() {
-    cleanupPeer();
+    cleanupNet();
     state = createInitialState();
     state.phase = 'FBD_PRACTICE';
     notify();
   }
 
   function quickPlayCustomLevel(customLevel) {
-    cleanupPeer();
+    cleanupNet();
     mode = 'local';
     role = 'host';
     roomCode = 'LOCAL';
@@ -174,13 +197,14 @@ window.GameSession = (() => {
     beginRound(0);
   }
 
-  // ===================== ONLINE HOST =====================
+  // ===================== ONLINE HOST (WSS MQTT RELAY) =====================
   function createOnlineRoom(hostName) {
-    cleanupPeer();
+    cleanupNet();
     mode = 'online';
     role = 'host';
     roomCode = genCode();
-    myId = 'host-' + roomCode;
+    myId = genClientId('host');
+    connStatus = 'connecting';
 
     state = createInitialState();
     state.mode = 'online';
@@ -189,54 +213,119 @@ window.GameSession = (() => {
     state.players = [makePlayer(myId, hostName || '攤主', true, false, 0)];
     notify();
 
-    if (typeof window.Peer === 'undefined') {
-      setStatus('無法載入 PeerJS（離線中），請改用同機輪流模式！', true);
+    if (typeof window.mqtt === 'undefined') {
+      connStatus = 'error';
+      setStatus('無法載入連線模組（請確認網路暢通），或改用離線同機模式！', true);
+      notify();
       return;
     }
 
-    setStatus('正在建立多人連線房間...');
-    try {
-      peer = new window.Peer(PEER_PREFIX + roomCode, {
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-          ]
-        }
-      });
-
-      peer.on('open', () => { setStatus(`房間 ${roomCode} 已就緒！掃碼加入（上限 5 人）`); notify(); });
-      peer.on('connection', (conn) => {
-        conn.on('data', (msg) => handleGuestMessage(conn, msg));
-        conn.on('close', () => {
-          const p = state.players.find((pl) => pl.id === conn.peer);
-          if (p) { p.connected = false; guestConns.delete(conn.peer); broadcastState(); notify(); }
-        });
-      });
-      peer.on('error', (err) => {
-        if (err.type === 'unavailable-id') createOnlineRoom(hostName);
-        else setStatus(`連線提示：${err.type || '網路受限'}，可改用離線同機模式！`, true);
-      });
-    } catch (_) {
-      setStatus('建立連線失敗，請改用離線同機模式。', true);
-    }
+    setStatus('正在建立雲端房間...');
+    connectHostBroker(0);
   }
 
-  function handleGuestMessage(conn, msg) {
-    if (!msg || typeof msg !== 'object') return;
-    const pid = conn.peer;
+  function connectHostBroker(brokerIdx) {
+    if (role !== 'host' || mode !== 'online') return;
+    if (brokerIdx >= BROKERS.length) {
+      connStatus = 'error';
+      setStatus('雲端連線失敗，請檢查網路或改用「離線同機輪流模式」！', true);
+      notify();
+      return;
+    }
+
+    const broker = BROKERS[brokerIdx];
+    let settled = false;
+
+    const client = window.mqtt.connect(broker.url, {
+      clientId: genClientId('tj-h'),
+      clean: true,
+      connectTimeout: 5000,
+      reconnectPeriod: 2500,
+      keepalive: 25
+    });
+    clients.push(client);
+
+    fallbackTimer = setTimeout(() => {
+      if (!settled) {
+        try { client.end(true); } catch (_) {}
+        connectHostBroker(brokerIdx + 1);
+      }
+    }, 5200);
+
+    client.on('connect', () => {
+      if (settled) {
+        // Reconnected after brief drop -> re-subscribe & push latest state
+        client.subscribe(topicHost(roomCode));
+        broadcastState();
+        connStatus = 'online';
+        notify();
+        return;
+      }
+      settled = true;
+      clearTimeout(fallbackTimer);
+      activeClient = client;
+      activeBrokerName = broker.name;
+      connStatus = 'online';
+
+      client.subscribe(topicHost(roomCode), (err) => {
+        if (!err) {
+          setStatus(`房間 ${roomCode} 已上線（${broker.name} 雲端同步），手機 4G/5G 皆可加入！`);
+          broadcastState();
+          notify();
+        }
+      });
+    });
+
+    client.on('message', (_topic, payloadBuf) => {
+      if (client !== activeClient) return;
+      try {
+        const msg = JSON.parse(payloadBuf.toString());
+        handleGuestMessage(msg);
+      } catch (e) {
+        console.warn('Bad guest payload:', e);
+      }
+    });
+
+    client.on('offline', () => {
+      if (client === activeClient) { connStatus = 'connecting'; notify(); }
+    });
+
+    client.on('error', () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(fallbackTimer);
+        try { client.end(true); } catch (_) {}
+        connectHostBroker(brokerIdx + 1);
+      }
+    });
+  }
+
+  function handleGuestMessage(msg) {
+    if (!msg || typeof msg !== 'object' || !msg.senderId) return;
+    const pid = msg.senderId;
+
+    if (msg.type === 'SYNC_REQ') {
+      broadcastState();
+      return;
+    }
 
     if (msg.type === 'JOIN') {
       const existing = state.players.find((p) => p.id === pid);
-      if (existing) { existing.connected = true; guestConns.set(pid, conn); }
-      else {
-        if (state.phase !== 'LOBBY') { conn.send({ type: 'ERROR', message: '遊戲已開始！請等下一局加入。' }); return; }
-        if (state.players.length >= 5) { conn.send({ type: 'ERROR', message: '房間已滿（上限 5 人）！' }); return; }
+      if (existing) {
+        existing.connected = true;
+        if (msg.name) existing.name = String(msg.name).trim().slice(0, 10) || existing.name;
+      } else {
+        if (state.phase !== 'LOBBY') {
+          publishMsg(activeClient, topicState(roomCode), { type: 'ERROR', targetId: pid, message: '遊戲已開始！請等下一局加入。' });
+          return;
+        }
+        if (state.players.length >= 5) {
+          publishMsg(activeClient, topicState(roomCode), { type: 'ERROR', targetId: pid, message: '房間已滿（上限 5 人）！' });
+          return;
+        }
         state.players.push(makePlayer(pid, msg.name || `工程師${state.players.length + 1}`, false, false, state.players.length));
-        guestConns.set(pid, conn);
+        if (window.SoundFX) window.SoundFX.click();
       }
-      window.SoundFX.click();
       broadcastState();
       notify();
       return;
@@ -249,52 +338,123 @@ window.GameSession = (() => {
     else if (msg.type === 'SUBMIT_CONFESSION') handleSubmitConfession(pid, msg.apologyText, msg.signatureDataUrl);
   }
 
-  // ===================== ONLINE GUEST =====================
+  // ===================== ONLINE GUEST (DUAL-BROKER AUTO-DISCOVERY) =====================
   function joinOnlineRoom(codeInput, playerName) {
-    cleanupPeer();
+    cleanupNet();
     const cleanCode = (codeInput || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
     if (cleanCode.length !== 4) { setStatus('請輸入完整的 4 碼房號！', true); return; }
-    if (typeof window.Peer === 'undefined') { setStatus('目前離線無法連線，請改用同機模式。', true); return; }
+    if (typeof window.mqtt === 'undefined') { setStatus('目前離線無法連線，請確認網路或改用同機模式。', true); return; }
 
     mode = 'online';
     role = 'guest';
     roomCode = cleanCode;
-    setStatus(`正在連線至房間 ${cleanCode}...`);
+    myId = genClientId('guest');
+    connStatus = 'connecting';
+    const cleanName = (playerName || '挑戰者').trim().slice(0, 10) || '挑戰者';
 
-    try {
-      peer = new window.Peer(undefined, {
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-          ]
+    setStatus(`正在連線至房間 ${cleanCode}...`);
+    notify();
+
+    let joined = false;
+
+    const tryBroker = (broker) => {
+      const client = window.mqtt.connect(broker.url, {
+        clientId: genClientId('tj-g'),
+        clean: true,
+        connectTimeout: 5500,
+        reconnectPeriod: 2500,
+        keepalive: 25
+      });
+      clients.push(client);
+
+      client.on('connect', () => {
+        client.subscribe(topicState(cleanCode), (err) => {
+          if (err) return;
+          if (joined && client === activeClient) {
+            publishMsg(client, topicHost(cleanCode), { type: 'SYNC_REQ', senderId: myId });
+            connStatus = 'online';
+            notify();
+          } else if (!joined) {
+            publishMsg(client, topicHost(cleanCode), { type: 'JOIN', senderId: myId, name: cleanName });
+          }
+        });
+      });
+
+      client.on('message', (_topic, payloadBuf) => {
+        try {
+          const msg = JSON.parse(payloadBuf.toString());
+          if (msg.type === 'ERROR' && (!msg.targetId || msg.targetId === myId)) {
+            setStatus(msg.message, true);
+            cleanupNet();
+            notify();
+            return;
+          }
+          if (msg.type === 'STATE' && msg.state) {
+            if (!joined) {
+              joined = true;
+              activeClient = client;
+              activeBrokerName = broker.name;
+              connStatus = 'online';
+              if (joinRetryTimer) { clearInterval(joinRetryTimer); joinRetryTimer = null; }
+              if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+              if (joinTimeoutTimer) { clearTimeout(joinTimeoutTimer); joinTimeoutTimer = null; }
+              // Close any secondary discovery client
+              clients.forEach((c) => { if (c !== activeClient) { try { c.end(true); } catch (_) {} } });
+              clients = [activeClient];
+              setStatus(`✅ 已成功加入房間 ${cleanCode}！`);
+            }
+            if (client === activeClient) {
+              state = msg.state;
+              notify();
+            }
+          }
+        } catch (e) {
+          console.warn('Bad state payload:', e);
         }
       });
 
-      peer.on('open', (id) => {
-        myId = id;
-        hostConn = peer.connect(PEER_PREFIX + cleanCode, { reliable: true });
-        hostConn.on('open', () => {
-          setStatus(`已加入房間 ${cleanCode}！`);
-          hostConn.send({ type: 'JOIN', name: playerName || '挑戰者' });
-        });
-        hostConn.on('data', (msg) => {
-          if (msg.type === 'STATE') { state = msg.state; notify(); }
-          else if (msg.type === 'ERROR') setStatus(msg.message, true);
-        });
-        hostConn.on('close', () => setStatus('與房主的連線已中斷。', true));
-        hostConn.on('error', () => setStatus('找不到該房間，請確認房號！', true));
+      client.on('offline', () => {
+        if (client === activeClient) { connStatus = 'connecting'; notify(); }
       });
-      peer.on('error', (err) => setStatus(`連線失敗（${err.type || '網路異常'}）`, true));
-    } catch (_) {
-      setStatus('啟動連線失敗，請重新整理。', true);
+    };
+
+    // Connect primary broker immediately
+    tryBroker(BROKERS[0]);
+
+    // If not joined after 3s, also probe secondary broker in parallel!
+    fallbackTimer = setTimeout(() => {
+      if (!joined && BROKERS[1]) tryBroker(BROKERS[1]);
+    }, 3000);
+
+    // Retry sending JOIN every 1.4s until Host responds with STATE
+    joinRetryTimer = setInterval(() => {
+      if (joined) return;
+      clients.forEach((c) => {
+        if (c.connected) publishMsg(c, topicHost(cleanCode), { type: 'JOIN', senderId: myId, name: cleanName });
+      });
+    }, 1400);
+
+    // Give clear feedback if room doesn't answer after 12s
+    joinTimeoutTimer = setTimeout(() => {
+      if (!joined) {
+        connStatus = 'error';
+        setStatus(`找不到房間 ${cleanCode}（請確認房主已在線上大廳且房號正確）！`, true);
+        cleanupNet();
+        notify();
+      }
+    }, 12000);
+  }
+
+  function requestSync() {
+    if (mode === 'online' && activeClient && activeClient.connected) {
+      if (role === 'host') broadcastState();
+      else publishMsg(activeClient, topicHost(roomCode), { type: 'SYNC_REQ', senderId: myId });
     }
   }
 
   // ===================== LOCAL PASS & PLAY =====================
   function startLocalLobby(playerNames) {
-    cleanupPeer();
+    cleanupNet();
     mode = 'local';
     role = 'host';
     roomCode = 'LOCAL';
@@ -337,7 +497,6 @@ window.GameSession = (() => {
     const target = state.players.find((p) => p.id === pid);
     if (!target || target.isHost) return;
     state.players = state.players.filter((p) => p.id !== pid);
-    if (guestConns.has(pid)) { try { guestConns.get(pid).close(); } catch (_) {} guestConns.delete(pid); }
     broadcastState();
     notify();
   }
@@ -353,7 +512,6 @@ window.GameSession = (() => {
 
     const candidates = [];
 
-    // 1. 🌪️ 瞬間陣風 +20 kN on an upper / unsupported active node
     const maxY = Math.max(...effNodes.map((n) => n.y));
     const windTargets = effNodes.filter((n) => !n.support && activeSet.has(n.id) && n.y >= maxY * 0.45);
     if (windTargets.length) {
@@ -368,7 +526,6 @@ window.GameSession = (() => {
       });
     }
 
-    // 2. 🚚 貨車開到下一個節點 (move vertical load to an adjacent unloaded node at same y)
     const loadedY = effNodes.filter((n) => (n.fy || 0) < -5 && activeSet.has(n.id));
     if (loadedY.length) {
       const src = loadedY[Math.floor(Math.random() * loadedY.length)];
@@ -393,7 +550,6 @@ window.GameSession = (() => {
       }
     }
 
-    // 3. ⚖️ 超重違規卡車 (-25 kN extra on existing loaded node)
     if (loadedY.length) {
       const tgt = loadedY[Math.floor(Math.random() * loadedY.length)];
       const nextOv = JSON.parse(JSON.stringify(state.loadOverrides));
@@ -406,7 +562,6 @@ window.GameSession = (() => {
       });
     }
 
-    // Shuffle candidates and pick the first one that keeps the truss survivable (not instant unfair kill!)
     candidates.sort(() => Math.random() - 0.5);
     for (const cand of candidates) {
       const test = window.TrussSolver.solveTruss(level, state.removedIds, cand.nextOv);
@@ -529,7 +684,7 @@ window.GameSession = (() => {
     const active = getActivePlayer();
     const actorId = mode === 'local' ? (active ? active.id : myId) : myId;
     if (mode === 'online' && role === 'guest') {
-      if (hostConn && hostConn.open) hostConn.send({ type, ...payload });
+      publishMsg(activeClient, topicHost(roomCode), { type, senderId: myId, ...payload });
       return;
     }
     hostHandler(actorId);
@@ -543,7 +698,7 @@ window.GameSession = (() => {
   function submitConfession(apologyText, signatureDataUrl) {
     const culpritId = state.pendingConfession ? state.pendingConfession.culpritId : myId;
     if (mode === 'online' && role === 'guest') {
-      if (hostConn && hostConn.open) hostConn.send({ type: 'SUBMIT_CONFESSION', apologyText, signatureDataUrl });
+      publishMsg(activeClient, topicHost(roomCode), { type: 'SUBMIT_CONFESSION', senderId: myId, apologyText, signatureDataUrl });
       return;
     }
     handleSubmitConfession(culpritId, apologyText, signatureDataUrl);
@@ -634,7 +789,6 @@ window.GameSession = (() => {
       const totalPts = evalResult.points + streakBonus;
       active.score += totalPts;
 
-      // Trigger Disaster Event every 3 safe pulls (if not perfect clear)!
       let disaster = null;
       if (!evalResult.perfectClear && state.safePullCount % 3 === 0) {
         disaster = tryTriggerDisaster(level);
@@ -644,7 +798,6 @@ window.GameSession = (() => {
         ? window.TrussSolver.solveTruss(level, state.removedIds, state.loadOverrides)
         : evalResult.after;
 
-      // Record snapshot for Collapse Replay!
       state.turnHistory.push({
         step: state.turnHistory.length,
         label: `第 ${state.turnHistory.length} 抽：${active.name} 抽掉 ${memberId}（${evalResult.targetBefore.isZeroForce ? '0 kN 零力桿' : `${evalResult.targetBefore.absForce} kN`}）`,
@@ -693,7 +846,6 @@ window.GameSession = (() => {
       return;
     }
 
-    // COLLAPSED!
     active.zeroForceStreak = 0;
     active.collapses += 1;
     active.score = Math.max(0, active.score - 80);
@@ -702,11 +854,10 @@ window.GameSession = (() => {
       ? '0 kN（側向防挫屈零力支撐桿）'
       : `${evalResult.targetBefore.absForce} kN ${evalResult.targetBefore.type === 'tension' ? '拉力' : '壓力'}`;
 
-    // Record fatal step in turnHistory (preserving pre-collapse removedIds + fatalId so Replay can highlight it!)
     state.turnHistory.push({
       step: state.turnHistory.length,
       label: `💥 致命第 ${state.turnHistory.length} 抽：${active.name} 誤抽 ${memberId}（${forceLabel}）→ 倒塌！`,
-      removedIds: state.removedIds.slice(0, -1), // State right before fatal bar snapped
+      removedIds: state.removedIds.slice(0, -1),
       loadOverrides: JSON.parse(JSON.stringify(state.loadOverrides)),
       pulledId: memberId,
       disasterBanner: null,
@@ -800,7 +951,7 @@ window.GameSession = (() => {
   }
 
   function leaveRoom() {
-    cleanupPeer();
+    cleanupNet();
     state = createInitialState();
     notify();
   }
@@ -818,6 +969,7 @@ window.GameSession = (() => {
     quickPlayCustomLevel,
     createOnlineRoom,
     joinOnlineRoom,
+    requestSync,
     startLocalLobby,
     updateLocalPlayers,
     updateSettings,

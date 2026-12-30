@@ -82,6 +82,10 @@
       if (ph === 'FBD_PRACTICE') window.FbdPractice.render();
     });
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) window.GameSession.requestSync();
+    });
+
     setInterval(updateTimerUI, 250);
   });
 
@@ -223,12 +227,12 @@
 
   function resetSignaturePad() {
     if (!sigCanvas || !sigCtx) return;
-    sigCanvas.width = 420;
-    sigCanvas.height = 116;
+    sigCanvas.width = 280;
+    sigCanvas.height = 84;
     sigCtx.fillStyle = '#ffffff';
     sigCtx.fillRect(0, 0, sigCanvas.width, sigCanvas.height);
     sigCtx.fillStyle = '#cbd5e1';
-    sigCtx.font = 'bold 14px sans-serif';
+    sigCtx.font = 'bold 13px sans-serif';
     sigCtx.textAlign = 'center';
     sigCtx.fillText('請在此簽名畫押', sigCanvas.width / 2, sigCanvas.height / 2 + 5);
     sigHasInk = false;
@@ -696,6 +700,18 @@
     if (!isLocal) {
       $('lobby-room-code').textContent = state.roomCode;
       window.QRHelper.render($('qr-container'), `${location.origin}${location.pathname}?room=${state.roomCode}`);
+
+      const connBadge = $('lobby-conn-status');
+      if (connBadge) {
+        connBadge.className = 'conn-badge ' + (meta.connStatus === 'online' ? 'online' : (meta.connStatus === 'error' ? 'error' : 'connecting'));
+        connBadge.textContent = meta.connStatus === 'online'
+          ? `🟢 雲端房間已上線（${meta.activeBrokerName || 'WSS'}・手機4G/5G可連）`
+          : (meta.connStatus === 'error' ? '🔴 連線失敗，請確認網路' : '🟡 連線雲端伺服器中...');
+      }
+
+      const isLocalhost = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'file:';
+      const warnEl = $('lobby-localhost-warn');
+      if (warnEl) warnEl.classList.toggle('hidden', !isLocalhost);
     } else {
       $('local-count-display').textContent = `${localPlayerNames.length} 人`;
       const box = $('local-name-list');

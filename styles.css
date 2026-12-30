@@ -369,6 +369,31 @@ input[type="text"]:focus, textarea:focus {
 }
 .qr-fallback { font-size: 11px; color: var(--muted); text-align: center; }
 
+.conn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.conn-badge.connecting { background: #fef3c7; color: #92400e; }
+.conn-badge.online { background: #dcfce7; color: #166534; }
+.conn-badge.error { background: #fee2e2; color: #991b1b; }
+
+.localhost-warn {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1.5px solid #fcd34d;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
 .stepper { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14px; }
 .local-names { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 
