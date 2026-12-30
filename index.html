@@ -9,19 +9,19 @@
   <title>桁架疊疊樂｜零力拆除師</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-  <script src="./js/audio.js?v=7" defer></script>
-  <script src="./js/truss-solver.js?v=7" defer></script>
-  <script src="./js/levels.js?v=7" defer></script>
-  <script src="./js/renderer.js?v=7" defer></script>
-  <script src="./js/tutorial.js?v=7" defer></script>
-  <script src="./js/editor.js?v=7" defer></script>
-  <script src="./js/fbd-practice.js?v=7" defer></script>
-  <script src="./js/qrcode-lite.js?v=7" defer></script>
-  <script src="./js/network.js?v=7" defer></script>
-  <script src="./js/app.js?v=7" defer></script>
+  <script src="./js/audio.js?v=8" defer></script>
+  <script src="./js/truss-solver.js?v=8" defer></script>
+  <script src="./js/levels.js?v=8" defer></script>
+  <script src="./js/renderer.js?v=8" defer></script>
+  <script src="./js/tutorial.js?v=8" defer></script>
+  <script src="./js/editor.js?v=8" defer></script>
+  <script src="./js/fbd-practice.js?v=8" defer></script>
+  <script src="./js/qrcode-lite.js?v=8" defer></script>
+  <script src="./js/network.js?v=8" defer></script>
+  <script src="./js/app.js?v=8" defer></script>
 </head>
 <body>
   <!-- Slim Minimal Top Bar -->
@@ -337,7 +337,8 @@
         <div id="event-ticker" class="floating-ticker">點選桁架上的鋼桿進行瞄準（找 0 kN 零力桿！）</div>
         <div id="material-legend" class="mat-legend hidden">
           <span>🧱 粗深藍＝工字鋼</span>
-          <span>〰️ 藍虛線＝鋼索（只受拉，受壓鬆弛）</span>
+          <span>〰️ 藍虛線＝受拉鋼索</span>
+          <span>〰️ 灰下垂＝受壓鬆弛鋼索（0 kN 可抽！）</span>
           <span>🎋 細黃＝竹籤（易挫屈）</span>
         </div>
       </div>

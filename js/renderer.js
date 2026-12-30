@@ -272,6 +272,7 @@ window.TrussRenderer = (() => {
       const px = clientX - rect.left;
       const py = clientY - rect.top;
 
+      const resMap = (this.solveResult && this.solveResult.memberResults) || {};
       let bestId = null;
       let bestDist = 22;
 
@@ -279,7 +280,10 @@ window.TrussRenderer = (() => {
         if (this.removedSet.has(m.id)) continue;
         const a = this.worldToScreen(this.getNode(m.n1));
         const b = this.worldToScreen(this.getNode(m.n2));
-        const d = pointToSegmentDist(px, py, a.x, a.y, b.x, b.y);
+        const isSlack = Boolean(resMap[m.id] && resMap[m.id].slack);
+        const d = isSlack
+          ? pointToQuadBezierDist(px, py, a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2 + 16, b.x, b.y)
+          : pointToSegmentDist(px, py, a.x, a.y, b.x, b.y);
         if (d < bestDist) {
           bestDist = d;
           bestId = m.id;
@@ -605,16 +609,28 @@ window.TrussRenderer = (() => {
           ctx.lineTo(b.x, b.y);
           ctx.stroke();
         } else if (isSlackCable && !this.collapseAnim) {
-          // Slack cable visibly sags downward so students immediately recognize it carries 0 kN!
+          // Slack cable visibly sags downward (0 kN!) — now supports full hover & aim highlight!
           const mx = (a.x + b.x) / 2;
           const my = (a.y + b.y) / 2 + 16 + Math.sin(this.time * 4) * 2;
-          ctx.strokeStyle = (this.xray || this.heatmap) ? '#059669' : '#94a3b8';
-          ctx.lineWidth = 3.5;
-          ctx.setLineDash([5, 5]);
+          if (isAimed) {
+            ctx.strokeStyle = 'rgba(249, 115, 22, 0.38)';
+            ctx.lineWidth = 14 + Math.sin(this.time * 9) * 2;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.quadraticCurveTo(mx, my, b.x, b.y);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = isAimed
+            ? '#ea580c'
+            : (isHovered ? '#0284c7' : ((this.xray || this.heatmap) ? '#059669' : '#94a3b8'));
+          ctx.lineWidth = isAimed ? 6 : (isHovered ? 5.5 : 4);
+          ctx.setLineDash([6, 5]);
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.quadraticCurveTo(mx, my, b.x, b.y);
           ctx.stroke();
+          ctx.setLineDash([]);
         } else {
           if (this.heatmap && (this.highlightIds.has(m.id) || isHovered)) {
             // Violet pulse = force jumped since last step; dark halo = hovered
@@ -1040,6 +1056,23 @@ window.TrussRenderer = (() => {
     if (!len2) return Math.hypot(px - x1, py - y1);
     const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function pointToQuadBezierDist(px, py, x0, y0, cx, cy, x1, y1) {
+    const steps = 10;
+    let minD = Infinity;
+    let prevX = x0, prevY = y0;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const nx = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
+      const ny = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
+      const d = pointToSegmentDist(px, py, prevX, prevY, nx, ny);
+      if (d < minD) minD = d;
+      prevX = nx;
+      prevY = ny;
+    }
+    return minD;
   }
 
   function roundRect(ctx, x, y, w, h, r) {
